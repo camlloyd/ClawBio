@@ -357,3 +357,23 @@ def test_canonical_tsv_carries_the_odds_ratio_and_ci(tmp_path):
             body["1_100_C_T"]["ci_upper"]) == ("1.000123456789", "1.03", "1.07")
     assert (body["1_200_A_G"]["odds_ratio"], body["1_200_A_G"]["ci_lower"],
             body["1_200_A_G"]["ci_upper"]) == ("", "", "")
+
+
+def test_a_read_only_cache_does_not_stop_the_fetch(tmp_path):
+    """Under `clawbio run --sandbox` ~/.clawbio is read-only: the run must still return its result."""
+    from types import SimpleNamespace
+
+    from gwas_catalog_region_fetch import _fetch_with_cache
+
+    read_only = tmp_path / "home"
+    read_only.mkdir()
+    read_only.chmod(0o500)
+    result = SimpleNamespace(to_dict=lambda: {"variants": []})
+    client = MagicMock()
+    client.fetch_region.return_value = result
+    cfg = {"accession": "GCST000001", "chromosome": "1", "start_bp": 1, "end_bp": 100}
+    try:
+        assert _fetch_with_cache(client=client, cfg=cfg, cache_dir=read_only / "cache") is result
+    finally:
+        read_only.chmod(0o700)
+    assert not (read_only / "cache").exists()

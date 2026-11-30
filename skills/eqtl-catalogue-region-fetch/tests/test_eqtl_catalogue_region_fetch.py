@@ -942,3 +942,23 @@ def test_cli_writes_no_bundle_when_the_fetch_fails(patched_pysam, tmp_path):
     out = tmp_path / "out"
     assert main(["--input", str(cfg), "--output", str(out), "--no-cache"]) == 2
     assert not (out / "reproducibility").exists()
+
+
+def test_a_read_only_cache_does_not_stop_the_fetch(tmp_path):
+    """Under `clawbio run --sandbox` ~/.clawbio is read-only: the run must still return its result."""
+    from types import SimpleNamespace
+
+    from eqtl_catalogue_region_fetch import _fetch_with_cache
+
+    read_only = tmp_path / "home"
+    read_only.mkdir()
+    read_only.chmod(0o500)
+    result = SimpleNamespace(to_dict=lambda: {"variants": []})
+    client = MagicMock()
+    client.fetch_region.return_value = result
+    cfg = {"dataset_id": "QTD000001", "chromosome": "1", "start_bp": 1, "end_bp": 100, "file_class": "ge"}
+    try:
+        assert _fetch_with_cache(client=client, cfg=cfg, cache_dir=read_only / "cache") is result
+    finally:
+        read_only.chmod(0o700)
+    assert not (read_only / "cache").exists()
