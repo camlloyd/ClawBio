@@ -1,10 +1,10 @@
 """Central audit log for ClawBio.
 
-Aligns with OpenTelemetry GenAI semantic conventions (pre-stable):
-  https://github.com/open-telemetry/semantic-conventions-genai
-Re-verify the gen_ai.* attribute names once that repo tags a release.
-Also emits OpenInference openinference.span.kind/tool.name, which is what
-Phoenix classifies on.
+Spans carry OpenInference attributes (openinference.span.kind, tool.name,
+input.value, output.value), which Phoenix classifies on, the stable OTel
+error.type, and ClawBio's own clawbio.* keys for everything else. No gen_ai.*
+keys: the GenAI semantic conventions (v0.1.0, 2026-11-21) are still
+Development, and gen_ai.agent.id/version describe hosted agents, not skills.
 """
 
 from __future__ import annotations
@@ -54,7 +54,7 @@ def _hide(value: str, env_var: str) -> str:
 
     The marker is kept rather than the attribute dropped, so a reader can tell
     the value was hidden on purpose. Scoped to the input.value/output.value
-    aliases the spec covers; clawbio.* and gen_ai.* keys are untouched.
+    aliases the spec covers; clawbio.* keys are untouched.
     """
     if value and os.environ.get(env_var, "").strip().lower() == "true":
         return _REDACTED
@@ -204,8 +204,8 @@ def skill_run(
         with tracer.start_as_current_span(
             "skill_run", context=parent, record_exception=False, set_status_on_exception=False
         ) as span:
-            span.set_attribute("gen_ai.agent.id", skill)
-            span.set_attribute("gen_ai.agent.version", version)
+            span.set_attribute("clawbio.skill.name", skill)
+            span.set_attribute("clawbio.skill.version", version)
             # Phoenix classifies on this key alone; without it: "unknown".
             span.set_attribute("openinference.span.kind", "CHAIN")
             # Each omitted when empty. The checksum keeps a clawbio.* namespace
@@ -224,7 +224,7 @@ def skill_run(
                 span.set_status(StatusCode.OK)
             except Exception as exc:
                 # The text quotes the failing command, so an input flag hides it.
-                span.set_attribute("error", _hide_either(str(exc)))
+                span.set_attribute("clawbio.error", _hide_either(str(exc)))
                 span.set_status(StatusCode.ERROR, _hide_either(str(exc)))
                 raise
     finally:
@@ -281,7 +281,7 @@ def tool_call(
         try:
             if cmd is not None:
                 result = subprocess.run(cmd, capture_output=True, text=True)
-                span.set_attribute("exit_code", result.returncode)
+                span.set_attribute("clawbio.exit_code", result.returncode)
                 span.set_attribute("output.value", _hide(
                     f"exit_code={result.returncode}", "OPENINFERENCE_HIDE_OUTPUTS"
                 ))
@@ -289,7 +289,7 @@ def tool_call(
                     span.set_attribute("error.type", "NonZeroExit")
                     # stderr quotes the arguments it was given as often as it
                     # reports a result, so either flag hides it.
-                    span.set_attribute("stderr", _hide_either(result.stderr[:500]))
+                    span.set_attribute("clawbio.stderr", _hide_either(result.stderr[:500]))
                     span.set_status(StatusCode.ERROR, f"exit {result.returncode}")
                     raise subprocess.CalledProcessError(result.returncode, cmd, result.stderr)
             yield f"{span.context.span_id:016x}"
@@ -298,6 +298,6 @@ def tool_call(
             raise
         except Exception as exc:
             span.set_attribute("error.type", type(exc).__name__)
-            span.set_attribute("error", _hide_either(str(exc)))
+            span.set_attribute("clawbio.error", _hide_either(str(exc)))
             span.set_status(StatusCode.ERROR, _hide_either(str(exc)))
             raise

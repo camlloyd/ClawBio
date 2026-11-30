@@ -93,7 +93,7 @@ def _run_gwas(monkeypatch, tmp_path, returncode, stderr="boom"):
 def test_run_skill_writes_an_audit_record(monkeypatch, tmp_path):
     (record,) = _run_gwas(monkeypatch, tmp_path, 0)
     assert record["event"] == "skill_run"
-    assert record["gen_ai.agent.id"] == "gwas"
+    assert record["clawbio.skill.name"] == "gwas"
     assert record["status"] == "OK"
     assert record["output.value"] == str(tmp_path / "out")
 
@@ -101,7 +101,7 @@ def test_run_skill_writes_an_audit_record(monkeypatch, tmp_path):
 def test_run_skill_audit_record_marks_a_failed_run(monkeypatch, tmp_path):
     (record,) = _run_gwas(monkeypatch, tmp_path, 2)
     assert record["status"] == "ERROR"
-    assert "2" in record["error"]
+    assert "2" in record["clawbio.error"]
 
 
 def _traceback(last_line):
@@ -117,19 +117,19 @@ def test_run_skill_audit_record_says_why_a_run_failed(monkeypatch, tmp_path):
     # A traceback ends on the exception line; that line is what error analysis needs.
     stderr = _traceback("ValueError: rsID rs861539 not found in any source")
     (record,) = _run_gwas(monkeypatch, tmp_path, 1, stderr=stderr)
-    assert record["error"] == "exit code 1: ValueError: rsID rs861539 not found in any source"
+    assert record["clawbio.error"] == "exit code 1: ValueError: rsID rs861539 not found in any source"
 
 
 def test_run_skill_audit_record_keeps_a_non_python_error_line(monkeypatch, tmp_path):
     (record,) = _run_gwas(monkeypatch, tmp_path, 1, stderr="[ERROR] No panel SNPs found in input file.\n")
-    assert record["error"] == "exit code 1: [ERROR] No panel SNPs found in input file."
+    assert record["clawbio.error"] == "exit code 1: [ERROR] No panel SNPs found in input file."
 
 
 def test_hide_inputs_keeps_stderr_out_of_the_audit_record(monkeypatch, tmp_path):
     # The last stderr line can quote the input file, so the hide flag must cover it.
     monkeypatch.setenv("OPENINFERENCE_HIDE_INPUTS", "true")
     (record,) = _run_gwas(monkeypatch, tmp_path, 1, stderr=_traceback("KeyError: 'rs861539 AG'"))
-    assert record["error"] == "__REDACTED__"
+    assert record["clawbio.error"] == "__REDACTED__"
 
 
 @pytest.mark.parametrize(
@@ -153,7 +153,7 @@ def test_run_skill_audit_record_carries_the_skill_md_version(monkeypatch, tmp_pa
     (record,) = _run_gwas(monkeypatch, tmp_path, 0)
     frontmatter = (PROJECT_ROOT / "skills" / "gwas-lookup" / "SKILL.md").read_text().split("---")[1]
     version = next(l.split(":", 1)[1].strip() for l in frontmatter.splitlines() if l.strip().startswith("version:"))
-    assert record["gen_ai.agent.version"] == version
+    assert record["clawbio.skill.version"] == version
 
 
 # --- --sandbox: run the skill under srt with no network and writes only to its output folder ---

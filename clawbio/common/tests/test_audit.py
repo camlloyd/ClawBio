@@ -82,7 +82,7 @@ def test_skill_run_failed_sets_error_status(tmp_path):
             raise ValueError("boom")
     record = json.loads(log.read_text().strip())
     assert record["status"] == "ERROR"
-    assert record["error"] == "boom"
+    assert record["clawbio.error"] == "boom"
 
 
 def test_skill_run_record_has_required_attributes(tmp_path):
@@ -90,8 +90,8 @@ def test_skill_run_record_has_required_attributes(tmp_path):
     with skill_run("pharmgx", "0.2.0", log_path=log):
         pass
     record = json.loads(log.read_text().strip())
-    assert record["gen_ai.agent.id"] == "pharmgx"
-    assert record["gen_ai.agent.version"] == "0.2.0"
+    assert record["clawbio.skill.name"] == "pharmgx"
+    assert record["clawbio.skill.version"] == "0.2.0"
     assert "timestamp" in record
 
 
@@ -128,7 +128,7 @@ def test_tool_call_runs_subprocess_via_cmd(tmp_path):
     records = [json.loads(l) for l in log.read_text().splitlines()]
     cli = next(r for r in records if r["event"] == "execute_tool echo")
     assert "duration_ms" in cli
-    assert cli["exit_code"] == 0
+    assert cli["clawbio.exit_code"] == 0
 
 
 def test_tool_call_captures_exit_code_on_failure(tmp_path):
@@ -140,7 +140,7 @@ def test_tool_call_captures_exit_code_on_failure(tmp_path):
     records = [json.loads(l) for l in log.read_text().splitlines()]
     cli = next(r for r in records if r["event"] == "execute_tool false")
     assert cli["status"] == "ERROR"
-    assert "exit_code" in cli
+    assert "clawbio.exit_code" in cli
 
 
 def test_otlp_exporter_is_opt_in(tmp_path, monkeypatch):
@@ -287,8 +287,8 @@ def test_openinference_hide_flags_redact_the_alias_values(tmp_path, monkeypatch)
     # Nothing else carries the command either.
     assert "gen_ai.tool.call.arguments" not in tool
     # Still recorded: the span exists, only the value is hidden.
-    assert root["gen_ai.agent.id"] == "pharmgx"
-    assert tool["exit_code"] == 0
+    assert root["clawbio.skill.name"] == "pharmgx"
+    assert tool["clawbio.exit_code"] == 0
     # Nothing else carries the path, so hiding it hides it.
     assert "clawbio.input.file" not in root
 
@@ -506,3 +506,20 @@ def test_a_traceparent_gives_a_root_or_the_named_parent(tmp_path, monkeypatch, v
         assert (record["trace_id"], record["parent_span_id"]) == parent
     else:
         assert "parent_span_id" not in record
+
+
+def test_attributes_use_clawbio_names_not_borrowed_ones(tmp_path):
+    """gen_ai.agent.id/version describe hosted agents (GenAI semconv v0.1.0), and
+    plain error/exit_code/stderr follow no convention: ClawBio's own keys are clawbio.*."""
+    log = tmp_path / "audit.jsonl"
+    with pytest.raises(subprocess.CalledProcessError):
+        with skill_run("pharmgx", "0.2.0", log_path=log):
+            with tool_call("reader", cmd=[sys.executable, "-c", "import sys; sys.exit('bad input')"], log_path=log):
+                pass
+    tool, root = (json.loads(line) for line in log.read_text().splitlines())
+    assert (root["clawbio.skill.name"], root["clawbio.skill.version"]) == ("pharmgx", "0.2.0")
+    assert tool["clawbio.exit_code"] == 1
+    assert "bad input" in tool["clawbio.stderr"]
+    assert "clawbio.error" in root
+    for old in ("gen_ai.agent.id", "gen_ai.agent.version", "error", "exit_code", "stderr"):
+        assert old not in root and old not in tool
