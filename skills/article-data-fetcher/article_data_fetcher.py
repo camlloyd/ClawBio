@@ -40,7 +40,6 @@ SUPPORTED_EXTENSIONS = {
 
 DEMO_ACCESSION = "GSE100866"  # CITE-seq CBMC dataset — has csv.gz supplementary files
 
-ENTREZ_BASE = "https://edata.ncbi.nlm.nih.gov/geo/query/acc.cgi"
 CROSSREF_BASE = "https://api.crossref.org/works"
 ENA_PORTAL = "https://www.ebi.ac.uk/ena/portal/api/filereport"
 ZENODO_BASE = "https://zenodo.org/api/records"

@@ -5,6 +5,7 @@ description: 'Search PubMed and bioRxiv for bioinformatics literature, synthesis
 
   '
 license: MIT
+compatibility: "Needs network access to eutils.ncbi.nlm.nih.gov, api.biorxiv.org"
 metadata:
   version: 0.1.0
   author: Sooraj (github.com/sooraj-codes)

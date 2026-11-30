@@ -2,6 +2,7 @@
 name: omics-target-evidence-mapper
 description: Aggregate public target-level evidence across omics and translational sources for research triage.
 license: MIT
+compatibility: "Needs network access to rest.uniprot.org, eutils.ncbi.nlm.nih.gov, api.platform.opentargets.org, clinicaltrials.gov"
 metadata:
   version: 0.1.0
   tags:

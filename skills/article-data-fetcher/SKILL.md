@@ -5,6 +5,7 @@ description: >-
   files deposited by the authors (VCF, FASTA, H5AD, CSV, JSON, BAM, etc.) from
   public repositories such as GEO, ENA, Zenodo, Figshare, Dryad, and OSF.
 license: MIT
+compatibility: "Needs network access to api.crossref.org, api.datacite.org, eutils.ncbi.nlm.nih.gov, pmc.ncbi.nlm.nih.gov, www.ncbi.nlm.nih.gov, ftp.ncbi.nlm.nih.gov, www.ebi.ac.uk, ftp.sra.ebi.ac.uk, zenodo.org, api.figshare.com, ndownloader.figshare.com, s3-eu-west-1.amazonaws.com, datadryad.org"
 metadata:
   version: "0.1.0"
   author: ClawBio

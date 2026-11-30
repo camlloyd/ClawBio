@@ -16,20 +16,26 @@ from clawbio.common.skill_manifest import read_skill_manifest
 
 SKILLS = Path(__file__).resolve().parents[1] / "skills"
 
-# Batch 1: the archive fetch skills.
-DECLARED = ["arrayexpress-fetch", "biostudies-fetch", "ena-fetch", "geo-fetch", "pride-fetch"]
+DECLARED = [
+    # Batch 1: the archive fetch skills.
+    "arrayexpress-fetch", "biostudies-fetch", "ena-fetch", "geo-fetch", "pride-fetch",
+    # Batch 2: literature and evidence lookups.
+    "pubmed-summariser", "lit-synthesizer", "article-data-fetcher", "omics-target-evidence-mapper",
+]
 
-# A host the code fetches from: a URL in a constant (`API = "https://..."`) or passed
-# straight to a fetch call. Report links and docstrings are not requests.
-_CONSTANT = re.compile(r'^[A-Z][A-Z0-9_]* = "https://([a-z0-9.-]+)', re.M)
-_CALL = re.compile(r'(?:http_get|urlopen|get_json)\(\s*f?"https://([a-z0-9.-]+)')
+# A host the code fetches from: a URL in a constant (`API = "https://..."`), in a
+# `*url = "https://..."` variable, or passed straight to a fetch call. Report links
+# (`"url": f"https://..."` in a result dict) and docstrings are not requests.
+_CONSTANT = re.compile(r'^_?[A-Z][A-Z0-9_]* *= *"https://([a-z0-9.-]+)', re.M)
+_URL_VAR = re.compile(r'^\s*\w*url *= *\(?\s*f?"https://([a-z0-9.-]+)', re.M)
+_CALL = re.compile(r'(?:http_get|urlopen|get_json|requests\.(?:get|post))\(\s*f?"https://([a-z0-9.-]+)')
 
 
 def hosts_fetched_in_code(skill: str) -> set[str]:
     hosts: set[str] = set()
     for f in (SKILLS / skill).glob("*.py"):
         text = f.read_text(encoding="utf-8")
-        hosts |= set(_CONSTANT.findall(text)) | set(_CALL.findall(text))
+        hosts |= set(_CONSTANT.findall(text)) | set(_URL_VAR.findall(text)) | set(_CALL.findall(text))
     return hosts
 
 

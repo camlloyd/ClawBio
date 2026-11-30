@@ -2,6 +2,7 @@
 name: pubmed-summariser
 description: Search PubMed, preserve complete abstracts and sections, and produce research briefings with abstract openings or optional OpenAI/Ollama summaries.
 license: MIT
+compatibility: "Needs network access to eutils.ncbi.nlm.nih.gov; with --summary-method llm, also the model provider's host (api.openai.com for openai, localhost:11434 for ollama, or the --base-url host)"
 metadata:
   version: 0.2.0
   author: ClawBio contributors
