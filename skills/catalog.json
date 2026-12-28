@@ -1,7 +1,7 @@
 {
   "version": "1.0.0",
   "generated_by": "scripts/generate_catalog.py",
-  "skill_count": 112,
+  "skill_count": 113,
   "galaxy_tool_count": 8182,
   "skills": [
     {
@@ -1753,6 +1753,52 @@
       ],
       "chaining_partners": [],
       "license": "GPL-3.0",
+      "model_license": "",
+      "data_license": ""
+    },
+    {
+      "name": "figure-forensics",
+      "cli_alias": "figure-forensics",
+      "description": "Find duplicated regions (copied, mirrored, or turned 90/180 degrees), smooth retouched patches and straight splice seams inside a scientific figure image, such as a reused western blot band, a painted-over smear or a pasted-in lane, and lay them out side by side for human review.",
+      "version": "0.1.0",
+      "status": "planned",
+      "maturity_tier": "cli-registered",
+      "maturity_evidence": {
+        "has_skill_md": true,
+        "has_script": true,
+        "has_tests": true,
+        "has_demo": true,
+        "cli_registered": true,
+        "benchmark_validated": false
+      },
+      "has_script": true,
+      "has_tests": true,
+      "has_demo": true,
+      "demo_command": "python clawbio.py run figure-forensics --demo",
+      "dependencies": [
+        "python>=3.12",
+        "numpy",
+        "pillow",
+        "scipy"
+      ],
+      "tags": [
+        "image-forensics",
+        "research-integrity",
+        "figure",
+        "western-blot",
+        "duplication"
+      ],
+      "trigger_keywords": [
+        "figure manipulation",
+        "image duplication",
+        "duplicated western blot",
+        "copy-move detection",
+        "research integrity check of a figure",
+        "retouched or painted-over blot",
+        "spliced or pasted-in blot lane"
+      ],
+      "chaining_partners": [],
+      "license": "MIT",
       "model_license": "",
       "data_license": ""
     },

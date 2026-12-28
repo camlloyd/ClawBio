@@ -351,6 +351,13 @@ SKILLS = {
         "allowed_extra_flags": set(),
         "accepts_genotypes": False,
     },
+    "figure-forensics": {
+        "script": SKILLS_DIR / "figure-forensics" / "figure_forensics.py",
+        "demo_args": ["--demo"],
+        "description": "Find duplicated regions and retouched patches in a figure image (blots, micrographs) for review",
+        "allowed_extra_flags": {"--block", "--min-blocks", "--min-std"},
+        "accepts_genotypes": False,
+    },
     "seqtk-downsample": {
         "script": SKILLS_DIR / "seqtk-downsample" / "seqtk_downsample.py",
         "demo_args": ["--demo"],

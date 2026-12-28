@@ -945,6 +945,29 @@
       ]
     },
     {
+      "name": "figure-forensics",
+      "slug": "figure-forensics",
+      "license": "MIT",
+      "description": "Find duplicated regions (copied, mirrored, or turned 90/180 degrees), smooth retouched patches and straight splice seams inside a scientific figure image, such as a reused western blot band, a painted-over smear or a pasted-in lane, and lay them out side by side for human review.",
+      "version": "0.1.0",
+      "trigger_keywords": [
+        "figure manipulation",
+        "image duplication",
+        "duplicated western blot",
+        "copy-move detection",
+        "research integrity check of a figure",
+        "retouched or painted-over blot",
+        "spliced or pasted-in blot lane"
+      ],
+      "tags": [
+        "image-forensics",
+        "research-integrity",
+        "figure",
+        "western-blot",
+        "duplication"
+      ]
+    },
+    {
       "name": "fine-mapping",
       "slug": "fine-mapping",
       "license": "MIT",
