@@ -34,6 +34,7 @@ from clawbio.common.report import DISCLAIMER, write_result_json
 from clawbio.common.reproducibility import (
     ReproCommand,
     ReproPath,
+    ReproShellArg,
     write_checksums,
     write_environment_yml,
     write_portable_commands_sh,
@@ -573,7 +574,7 @@ def render_ancestry_section(profile: dict) -> str:
 def generate_profile_report(profile: dict) -> str:
     """Combine all sections into a unified profile report."""
     completed = get_completed_skills(profile)
-    now = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
     # Header
     lines = [
@@ -845,16 +846,16 @@ def _write_reproducibility_bundle(
 ) -> None:
     """Record the input identity and a portable replay of report synthesis."""
     repo_root = _PROJECT_ROOT.resolve()
-    args: list[str | ReproPath] = ["--demo"] if demo else ["--input"]
+    args: list[str | ReproPath | ReproShellArg] = ["--demo"] if demo else ["--input"]
     if not demo:
         if source_path is None:
             raise ValueError("A results directory is required for non-demo replay.")
         source_path = source_path.resolve()
         if source_path.is_relative_to(repo_root):
             relative = source_path.relative_to(repo_root).as_posix()
-            args.append(f'"$CLAWBIO_ROOT"/{shlex.quote(relative)}')
+            args.append(ReproShellArg(f'"$CLAWBIO_ROOT"/{shlex.quote(relative)}'))
         else:
-            args.append(shlex.quote(str(source_path)))
+            args.append(str(source_path))
     args.extend(["--output", ReproPath(output_dir, "output_dir")])
     write_portable_commands_sh(
         output_dir,

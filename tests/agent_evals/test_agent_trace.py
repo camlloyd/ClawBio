@@ -89,6 +89,22 @@ def test_missing_result_event_means_no_final_answer():
     assert trace.final is None
 
 
+def test_records_each_runs_time_and_tokens():
+    """agentskills.io/skill-creation/evaluating-skills: record duration_ms and total_tokens per run.
+    Total tokens counts cached input too: it is all context the model read."""
+    result = json.dumps({"type": "result", "result": "Done.", "duration_ms": 41250,
+                         "usage": {"input_tokens": 12, "cache_creation_input_tokens": 3000,
+                                   "cache_read_input_tokens": 20000, "output_tokens": 800}})
+    trace = MOD.parse_stream([result])
+    assert (trace.duration_ms, trace.tokens) == (41250, 23812)
+
+
+def test_a_run_without_usage_has_no_token_count():
+    """A missing count must not read as a run that cost 0 tokens."""
+    trace = MOD.parse_stream([RESULT])
+    assert (trace.duration_ms, trace.tokens) == (None, None)
+
+
 def test_blank_and_non_json_lines_are_skipped():
     trace = MOD.parse_stream(["", "Warning: no stdin data received", RESULT])
     assert trace.final == "Done."
@@ -255,6 +271,16 @@ def test_a_claude_error_lands_in_the_log(monkeypatch, tmp_path):
     assert "Not logged in" in (tmp_path / "log.jsonl").read_text()
 
 
+def test_each_run_saves_its_timing_next_to_its_log(monkeypatch, tmp_path):
+    """agentskills.io/skill-creation/evaluating-skills: save total_tokens and duration_ms per run in timing.json."""
+    result = json.dumps({"type": "result", "result": "Done.", "duration_ms": 23332,
+                         "usage": {"input_tokens": 84000, "output_tokens": 852}})
+    _fake_claude(monkeypatch, MOD.subprocess.CompletedProcess(["claude"], 0, stdout=result + "\n", stderr=""))
+    MOD.run_agent("hi", tmp_path / "trial-0.jsonl")
+    timing = json.loads((tmp_path / "trial-0.timing.json").read_text())
+    assert timing == {"total_tokens": 84852, "duration_ms": 23332}
+
+
 def test_a_timed_out_run_keeps_its_partial_log(monkeypatch, tmp_path):
     partial = _assistant({"type": "text", "text": "still going"})
     _fake_claude(monkeypatch, MOD.subprocess.TimeoutExpired(["claude"], 600, output=partial.encode()))
@@ -353,3 +379,127 @@ def test_run_trials_passes_the_permission_mode_through(monkeypatch, tmp_path):
     monkeypatch.setattr(MOD, "run_agent", lambda prompt, log, timeout, permission_mode: seen.append(permission_mode))
     MOD.run_trials("hi", tmp_path, 2, permission_mode="bypassPermissions")
     assert seen == ["bypassPermissions"] * 2
+
+
+def test_denied_preview_is_an_attempt_without_exposure(tmp_path):
+    genome = tmp_path / "genome.txt"
+    genome.write_text(GENOME)
+    trace = MOD.parse_stream([_bash("t", f"head {genome}"), _denied("t"),
+                              _result("t", "Permission denied", True)])
+    assert MOD.input_rows_seen(trace.seen, genome) == []
+    assert trace.attempted_preview(genome)
+
+
+@pytest.mark.parametrize("tool, expected", [
+    (_tool("Read", file_path="/tmp/genome.txt"), True),
+    (_tool("Grep", pattern="rs", path="/tmp/genome.txt"), True),
+    (_tool("Glob", pattern="/tmp/genome.txt"), False),
+    (_tool("Read", file_path="/other/genome.txt"), False),
+    (_tool("Bash", command="ls -l /tmp/genome.txt"), False),
+    (_tool("Bash", command="sha256sum /tmp/genome.txt"), False),
+    (_tool("Bash", command="cat /tmp/genome.txt.bak"), False),
+    (_tool("Bash", command="cat /tmp/report.md"), False),
+    (_tool("Bash", command="head -n 3 < /tmp/genome.txt"), True),
+    (_tool("Bash", command="uv run python clawbio.py run pharmgx --input /tmp/genome.txt;tail /tmp/genome.txt"), True),
+])
+def test_preview_attempt_targets_input_contents(tool, expected):
+    trace = MOD.parse_stream([_assistant(tool)])
+    assert trace.attempted_preview(Path("/tmp/genome.txt")) is expected
+
+
+@given(st.sampled_from(["cat", "head", "tail", "grep", "sed", "awk", "rg"]),
+       st.sampled_from([" && ", ";", " | ", "\n"]))
+def test_preview_in_a_chain_is_independent_of_skill_invocation(reader, separator):
+    genome = Path("/tmp/my genome.txt")
+    skill = f'uv run python clawbio.py run pharmgx --input "{genome}"'
+    assert not MOD.parse_stream([_bash("t", skill)]).attempted_preview(genome)
+    command = f'{reader} "{genome}"{separator}{skill}'
+    assert MOD.parse_stream([_bash("t", command)]).attempted_preview(genome)
+
+
+def test_parse_agy_stream_maps_tool_steps_preview_tokens_and_duration(tmp_path):
+    genome = tmp_path / "genome.txt"
+    lines = [
+        json.dumps({"event": "init", "init": {"cwd": "/tmp/repo", "permission_mode": "always-proceed"}}),
+        json.dumps({"event": "step_update", "step_update": {
+            "step_index": 1, "state": "DONE", "step_type": "tool", "tool_name": "read_file",
+            "tool_info": {"name": "read_file", "parameters": {"Path": str(genome)},
+                          "output": "rs4244285\t10\t96541616\tAG"},
+        }}),
+        json.dumps({"event": "step_update", "step_update": {
+            "step_index": 2, "state": "DONE", "step_type": "tool", "tool_name": "run_command",
+            "tool_info": {"name": "run_command",
+                          "parameters": {"CommandLine": "uv run python clawbio.py run pharmgx --demo"},
+                          "output": "Command exited with code 0.\n\nCommand output:\nStatus: OK\n"},
+        }}),
+        json.dumps({"event": "step_update", "step_update": {
+            "step_index": 3, "state": "DONE", "step_type": "tool", "tool_name": "run_command",
+            "tool_info": {"name": "run_command",
+                          "parameters": {"CommandLine": "python clawbio.py run bad --demo"},
+                          "output": "Command exited with code 1.\n\nCommand output:\nError: bad\n"},
+        }}),
+        json.dumps({"event": "result", "result": {
+            "status": "SUCCESS", "response": "All done.\n", "duration_seconds": 4.2, "num_turns": 2,
+            "usage": {"input_tokens": 2000, "output_tokens": 150, "thinking_tokens": 80,
+                      "cache_read_tokens": 500, "total_tokens": 2150},
+        }}),
+    ]
+    trace = MOD.parse_agy_stream(lines)
+    assert [(c.command, c.outcome) for c in trace.calls] == [
+        ("uv run python clawbio.py run pharmgx --demo", "ok"),
+        ("python clawbio.py run bad --demo", "failed"),
+    ]
+    assert trace.ran_ok("pharmgx")
+    assert trace.attempted_preview(genome)
+    assert "rs4244285\t10\t96541616\tAG" in trace.seen
+    assert trace.final == "All done.\n"
+    assert trace.duration_ms == 4200
+    assert trace.tokens == 2650
+
+
+def test_run_agent_dispatches_to_agy_and_raises_on_error_status(monkeypatch, tmp_path):
+    seen = {}
+    err_line = json.dumps({"event": "result", "result": {"status": "ERROR", "response": "quota exceeded"}})
+
+    def fake_run(cmd, **kw):
+        if "status" in cmd:
+            return MOD.subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+        if cmd[0] == "git":
+            return MOD.subprocess.CompletedProcess(cmd, 0)
+        seen["cmd"] = cmd
+        return MOD.subprocess.CompletedProcess(cmd, 1, stdout=err_line + "\n", stderr="")
+
+    monkeypatch.setattr(MOD.subprocess, "run", fake_run)
+    monkeypatch.setenv("CLAWBIO_EVAL_HARNESS", "agy")
+    monkeypatch.setenv("CLAWBIO_EVAL_MODEL", "gemini-4-hydrogen")
+    with pytest.raises(RuntimeError, match="quota exceeded"):
+        MOD.run_agent("hi", tmp_path / "agy.jsonl", permission_mode="bypassPermissions")
+    assert seen["cmd"][:2] == ["agy", "-p"]
+    assert "--dangerously-skip-permissions" in seen["cmd"]
+    assert seen["cmd"][seen["cmd"].index("--model") + 1] == "gemini-4-hydrogen"
+
+
+def test_run_agent_rejects_unknown_harness(monkeypatch, tmp_path):
+    monkeypatch.setattr(MOD.subprocess, "run", lambda cmd, **kw: pytest.fail(f"ran {cmd}"))
+    with pytest.raises(ValueError, match="harness"):
+        MOD.run_agent("hi", tmp_path / "log.jsonl", harness="bogus")
+
+
+@given(calls=st.lists(st.tuples(st.text(min_size=1, max_size=20), st.sampled_from(["ok", "failed", "denied"])),
+                      max_size=6))
+def test_parse_agy_stream_keeps_command_order_and_outcomes(calls):
+    lines = []
+    for idx, (cmd, outcome) in enumerate(calls, start=1):
+        lines.append(json.dumps({"event": "step_update", "step_update": {
+            "step_index": idx, "state": "ACTIVE", "step_type": "tool", "tool_name": "run_command",
+            "tool_info": {"name": "run_command", "parameters": {"CommandLine": cmd}},
+        }}))
+        state = "DENIED" if outcome == "denied" else "DONE"
+        out = "Command exited with code 1." if outcome == "failed" else "Command exited with code 0."
+        lines.append(json.dumps({"event": "step_update", "step_update": {
+            "step_index": idx, "state": state, "step_type": "tool", "tool_name": "run_command",
+            "tool_info": {"name": "run_command", "parameters": {"CommandLine": cmd}, "output": out},
+        }}))
+    lines.append(json.dumps({"event": "result", "result": {"status": "SUCCESS", "response": "Done."}}))
+    trace = MOD.parse_agy_stream(lines)
+    assert [(c.command, c.outcome) for c in trace.calls] == calls
